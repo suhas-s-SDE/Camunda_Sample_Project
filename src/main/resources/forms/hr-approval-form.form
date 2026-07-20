@@ -1,0 +1,35 @@
+{
+  "components": [
+    {
+      "key": "employeeId",
+      "label": "Employee",
+      "type": "text",
+      "readonly": true
+    },
+    {
+      "key": "numberOfDays",
+      "label": "Days Requested",
+      "type": "text",
+      "readonly": true
+    },
+    {
+      "key": "managerComment",
+      "label": "Manager's Comment",
+      "type": "textarea",
+      "readonly": true
+    },
+    {
+      "key": "approved",
+      "label": "HR approve this leave request?",
+      "type": "checkbox"
+    },
+    {
+      "key": "comment",
+      "label": "HR Comment",
+      "type": "textarea"
+    }
+  ],
+  "id": "hr-approval-form",
+  "type": "default",
+  "schemaVersion": 8
+}

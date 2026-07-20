@@ -1,0 +1,50 @@
+server:
+  port: 9090
+
+spring:
+  application:
+    name: leave-management-system
+
+  datasource:
+    url: jdbc:h2:mem:leavedb;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    # data.sql runs before Hibernate creates the schema unless deferred - without
+    # this, seeding fails with "Table EMPLOYEE not found".
+    defer-datasource-initialization: true
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  sql:
+    init:
+      mode: always
+
+# Camunda 8 / Zeebe client configuration.
+# This points at a locally running "Camunda 8 Run" distribution (no Docker needed).
+# Default ports for Camunda 8 Run: gRPC=26500, REST=8080 (Operate/Tasklist UI).
+# Camunda 8 Run serves gRPC in plaintext locally (no TLS), so plaintext must be
+# enabled explicitly - the client defaults to TLS otherwise.
+zeebe:
+  client:
+    broker:
+      grpc-address: http://localhost:26500
+      rest-address: http://localhost:8080
+    security:
+      plaintext: true
+
+logging:
+  level:
+    io.camunda: INFO
+    com.example.leave: DEBUG

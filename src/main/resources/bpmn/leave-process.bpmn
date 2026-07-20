@@ -1,0 +1,332 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  id="Definitions_LeaveProcess"
+                  targetNamespace="http://camunda.example.com/leave"
+                  exporter="Manual" exporterVersion="1.0">
+
+  <bpmn:error id="Error_InsufficientBalance" name="Insufficient Balance" errorCode="INSUFFICIENT_BALANCE"/>
+
+  <bpmn:process id="leave-process" name="Employee Leave Request" isExecutable="true">
+
+    <bpmn:startEvent id="StartEvent_LeaveSubmitted" name="Leave Submitted">
+      <bpmn:outgoing>Flow_Start_To_Manager</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:userTask id="Task_ManagerApproval" name="Manager Approval">
+      <bpmn:extensionElements>
+        <zeebe:userTask/>
+        <zeebe:formDefinition formId="manager-approval-form"/>
+        <zeebe:assignmentDefinition assignee="=managerId"/>
+        <zeebe:ioMapping>
+          <zeebe:output source="=approved" target="managerApproved"/>
+          <zeebe:output source="=comment" target="managerComment"/>
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Start_To_Manager</bpmn:incoming>
+      <bpmn:outgoing>Flow_Manager_To_Gateway</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:boundaryEvent id="Boundary_ManagerTimeout" name="3 Days No Response" attachedToRef="Task_ManagerApproval">
+      <bpmn:outgoing>Flow_Timeout_To_Reject</bpmn:outgoing>
+      <bpmn:timerEventDefinition>
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">P3D</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <bpmn:exclusiveGateway id="Gateway_ManagerDecision" name="Manager Approved?">
+      <bpmn:incoming>Flow_Manager_To_Gateway</bpmn:incoming>
+      <bpmn:outgoing>Flow_ManagerRejected</bpmn:outgoing>
+      <bpmn:outgoing>Flow_ManagerApproved</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_Manager_To_Gateway" sourceRef="Task_ManagerApproval" targetRef="Gateway_ManagerDecision"/>
+
+    <bpmn:sequenceFlow id="Flow_ManagerRejected" name="No" sourceRef="Gateway_ManagerDecision" targetRef="Task_RejectLeave">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=managerApproved = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_ManagerApproved" name="Yes" sourceRef="Gateway_ManagerDecision" targetRef="Gateway_DaysCheck">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=managerApproved = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:exclusiveGateway id="Gateway_DaysCheck" name="Days &#62; 10?">
+      <bpmn:incoming>Flow_ManagerApproved</bpmn:incoming>
+      <bpmn:outgoing>Flow_NeedsHR</bpmn:outgoing>
+      <bpmn:outgoing>Flow_SkipHR</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_NeedsHR" name="Yes" sourceRef="Gateway_DaysCheck" targetRef="Task_HRApproval">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=numberOfDays > 10</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_SkipHR" name="No" sourceRef="Gateway_DaysCheck" targetRef="Task_ValidateBalance">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=numberOfDays &#60;= 10</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:userTask id="Task_HRApproval" name="HR Approval">
+      <bpmn:extensionElements>
+        <zeebe:userTask/>
+        <zeebe:formDefinition formId="hr-approval-form"/>
+        <zeebe:assignmentDefinition candidateGroups="hr"/>
+        <zeebe:ioMapping>
+          <zeebe:output source="=approved" target="hrApproved"/>
+          <zeebe:output source="=comment" target="hrComment"/>
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_NeedsHR</bpmn:incoming>
+      <bpmn:outgoing>Flow_HR_To_Gateway</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:exclusiveGateway id="Gateway_HRDecision" name="HR Approved?">
+      <bpmn:incoming>Flow_HR_To_Gateway</bpmn:incoming>
+      <bpmn:outgoing>Flow_HRRejected</bpmn:outgoing>
+      <bpmn:outgoing>Flow_HRApproved</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:sequenceFlow id="Flow_HR_To_Gateway" sourceRef="Task_HRApproval" targetRef="Gateway_HRDecision"/>
+
+    <bpmn:sequenceFlow id="Flow_HRRejected" name="No" sourceRef="Gateway_HRDecision" targetRef="Task_RejectLeave">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=hrApproved = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:sequenceFlow id="Flow_HRApproved" name="Yes" sourceRef="Gateway_HRDecision" targetRef="Task_ValidateBalance">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">=hrApproved = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+    <bpmn:serviceTask id="Task_ValidateBalance" name="Validate Leave Balance">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="validate-balance" retries="3"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_SkipHR</bpmn:incoming>
+      <bpmn:incoming>Flow_HRApproved</bpmn:incoming>
+      <bpmn:outgoing>Flow_Balance_To_Approve</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:boundaryEvent id="Boundary_InsufficientBalance" name="Insufficient Balance" attachedToRef="Task_ValidateBalance">
+      <bpmn:outgoing>Flow_InsufficientBalance_To_Reject</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="ErrorEventDefinition_InsufficientBalance" errorRef="Error_InsufficientBalance"/>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="Task_ApproveLeave" name="Approve Leave">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="approve-leave" retries="3"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Balance_To_Approve</bpmn:incoming>
+      <bpmn:outgoing>Flow_Approve_To_Notify</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_Balance_To_Approve" sourceRef="Task_ValidateBalance" targetRef="Task_ApproveLeave"/>
+
+    <bpmn:serviceTask id="Task_NotifyApproved" name="Notify Employee - Approved">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="notify-employee" retries="3"/>
+        <zeebe:ioMapping>
+          <zeebe:input source="=&#34;APPROVED&#34;" target="notificationOutcome"/>
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Approve_To_Notify</bpmn:incoming>
+      <bpmn:outgoing>Flow_Notify_To_EndApproved</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_Approve_To_Notify" sourceRef="Task_ApproveLeave" targetRef="Task_NotifyApproved"/>
+
+    <bpmn:endEvent id="EndEvent_Approved" name="Leave Approved">
+      <bpmn:incoming>Flow_Notify_To_EndApproved</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_Notify_To_EndApproved" sourceRef="Task_NotifyApproved" targetRef="EndEvent_Approved"/>
+
+    <bpmn:serviceTask id="Task_RejectLeave" name="Reject Leave">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="reject-leave" retries="3"/>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_ManagerRejected</bpmn:incoming>
+      <bpmn:incoming>Flow_HRRejected</bpmn:incoming>
+      <bpmn:incoming>Flow_Timeout_To_Reject</bpmn:incoming>
+      <bpmn:incoming>Flow_InsufficientBalance_To_Reject</bpmn:incoming>
+      <bpmn:outgoing>Flow_Reject_To_Notify</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_Timeout_To_Reject" sourceRef="Boundary_ManagerTimeout" targetRef="Task_RejectLeave"/>
+    <bpmn:sequenceFlow id="Flow_InsufficientBalance_To_Reject" sourceRef="Boundary_InsufficientBalance" targetRef="Task_RejectLeave"/>
+
+    <bpmn:serviceTask id="Task_NotifyRejected" name="Notify Employee - Rejected">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="notify-employee" retries="3"/>
+        <zeebe:ioMapping>
+          <zeebe:input source="=&#34;REJECTED&#34;" target="notificationOutcome"/>
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>Flow_Reject_To_Notify</bpmn:incoming>
+      <bpmn:outgoing>Flow_Notify_To_EndRejected</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:sequenceFlow id="Flow_Reject_To_Notify" sourceRef="Task_RejectLeave" targetRef="Task_NotifyRejected"/>
+
+    <bpmn:endEvent id="EndEvent_Rejected" name="Leave Rejected">
+      <bpmn:incoming>Flow_Notify_To_EndRejected</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="Flow_Notify_To_EndRejected" sourceRef="Task_NotifyRejected" targetRef="EndEvent_Rejected"/>
+
+    <bpmn:sequenceFlow id="Flow_Start_To_Manager" sourceRef="StartEvent_LeaveSubmitted" targetRef="Task_ManagerApproval"/>
+
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="leave-process">
+
+      <bpmndi:BPMNShape id="Shape_Start" bpmnElement="StartEvent_LeaveSubmitted">
+        <dc:Bounds x="152" y="200" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ManagerApproval" bpmnElement="Task_ManagerApproval">
+        <dc:Bounds x="240" y="178" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Boundary_ManagerTimeout" bpmnElement="Boundary_ManagerTimeout">
+        <dc:Bounds x="295" y="238" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Gateway_ManagerDecision" bpmnElement="Gateway_ManagerDecision" isMarkerVisible="true">
+        <dc:Bounds x="440" y="193" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Gateway_DaysCheck" bpmnElement="Gateway_DaysCheck" isMarkerVisible="true">
+        <dc:Bounds x="540" y="193" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_HRApproval" bpmnElement="Task_HRApproval">
+        <dc:Bounds x="650" y="320" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Gateway_HRDecision" bpmnElement="Gateway_HRDecision" isMarkerVisible="true">
+        <dc:Bounds x="850" y="335" width="50" height="50"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ValidateBalance" bpmnElement="Task_ValidateBalance">
+        <dc:Bounds x="650" y="178" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_Boundary_InsufficientBalance" bpmnElement="Boundary_InsufficientBalance">
+        <dc:Bounds x="705" y="238" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_ApproveLeave" bpmnElement="Task_ApproveLeave">
+        <dc:Bounds x="850" y="178" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_NotifyApproved" bpmnElement="Task_NotifyApproved">
+        <dc:Bounds x="1050" y="178" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndApproved" bpmnElement="EndEvent_Approved">
+        <dc:Bounds x="1252" y="200" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_RejectLeave" bpmnElement="Task_RejectLeave">
+        <dc:Bounds x="650" y="480" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_NotifyRejected" bpmnElement="Task_NotifyRejected">
+        <dc:Bounds x="850" y="480" width="150" height="80"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNShape id="Shape_EndRejected" bpmnElement="EndEvent_Rejected">
+        <dc:Bounds x="1052" y="500" width="36" height="36"/>
+      </bpmndi:BPMNShape>
+
+      <bpmndi:BPMNEdge id="Edge_Start_To_Manager" bpmnElement="Flow_Start_To_Manager">
+        <di:waypoint x="188" y="218"/>
+        <di:waypoint x="240" y="218"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Manager_To_Gateway" bpmnElement="Flow_Manager_To_Gateway">
+        <di:waypoint x="390" y="218"/>
+        <di:waypoint x="440" y="218"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_ManagerApproved" bpmnElement="Flow_ManagerApproved">
+        <di:waypoint x="490" y="218"/>
+        <di:waypoint x="540" y="218"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_ManagerRejected" bpmnElement="Flow_ManagerRejected">
+        <di:waypoint x="465" y="243"/>
+        <di:waypoint x="465" y="520"/>
+        <di:waypoint x="650" y="520"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_NeedsHR" bpmnElement="Flow_NeedsHR">
+        <di:waypoint x="565" y="243"/>
+        <di:waypoint x="565" y="360"/>
+        <di:waypoint x="650" y="360"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_SkipHR" bpmnElement="Flow_SkipHR">
+        <di:waypoint x="590" y="218"/>
+        <di:waypoint x="650" y="218"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_HR_To_Gateway" bpmnElement="Flow_HR_To_Gateway">
+        <di:waypoint x="800" y="360"/>
+        <di:waypoint x="850" y="360"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_HRApproved" bpmnElement="Flow_HRApproved">
+        <di:waypoint x="875" y="335"/>
+        <di:waypoint x="875" y="270"/>
+        <di:waypoint x="725" y="270"/>
+        <di:waypoint x="725" y="258"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_HRRejected" bpmnElement="Flow_HRRejected">
+        <di:waypoint x="875" y="385"/>
+        <di:waypoint x="875" y="520"/>
+        <di:waypoint x="800" y="520"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Balance_To_Approve" bpmnElement="Flow_Balance_To_Approve">
+        <di:waypoint x="800" y="218"/>
+        <di:waypoint x="850" y="218"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Approve_To_Notify" bpmnElement="Flow_Approve_To_Notify">
+        <di:waypoint x="1000" y="218"/>
+        <di:waypoint x="1050" y="218"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Notify_To_EndApproved" bpmnElement="Flow_Notify_To_EndApproved">
+        <di:waypoint x="1200" y="218"/>
+        <di:waypoint x="1252" y="218"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Timeout_To_Reject" bpmnElement="Flow_Timeout_To_Reject">
+        <di:waypoint x="313" y="274"/>
+        <di:waypoint x="313" y="520"/>
+        <di:waypoint x="650" y="520"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_InsufficientBalance_To_Reject" bpmnElement="Flow_InsufficientBalance_To_Reject">
+        <di:waypoint x="723" y="274"/>
+        <di:waypoint x="723" y="480"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Reject_To_Notify" bpmnElement="Flow_Reject_To_Notify">
+        <di:waypoint x="800" y="520"/>
+        <di:waypoint x="850" y="520"/>
+      </bpmndi:BPMNEdge>
+
+      <bpmndi:BPMNEdge id="Edge_Notify_To_EndRejected" bpmnElement="Flow_Notify_To_EndRejected">
+        <di:waypoint x="1000" y="520"/>
+        <di:waypoint x="1052" y="518"/>
+      </bpmndi:BPMNEdge>
+
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</bpmn:definitions>

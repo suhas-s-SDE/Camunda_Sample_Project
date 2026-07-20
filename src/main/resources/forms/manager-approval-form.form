@@ -1,0 +1,29 @@
+{
+  "components": [
+    {
+      "key": "employeeId",
+      "label": "Employee",
+      "type": "text",
+      "readonly": true
+    },
+    {
+      "key": "numberOfDays",
+      "label": "Days Requested",
+      "type": "text",
+      "readonly": true
+    },
+    {
+      "key": "approved",
+      "label": "Approve this leave request?",
+      "type": "checkbox"
+    },
+    {
+      "key": "comment",
+      "label": "Comment",
+      "type": "textarea"
+    }
+  ],
+  "id": "manager-approval-form",
+  "type": "default",
+  "schemaVersion": 8
+}
